@@ -1,52 +1,65 @@
-# Colorado FC-20 support for the Windows NT 3.51 QIC-117 tape driver
+Colorado FC-20 support for the Windows NT 3.51 QIC-117 tape driver
 
-![Summary of the changes](fc20-driver-changes.png)
+Summary of the changes
 
-The tape driver that ships with Windows NT 3.51 (`q117`) doesn't support the Colorado FC-20, a jumperless tape-on-floppy-controller card. The FC-20 never announces itself to the system, so NT can't find it. This is a modified version of one source file from the NT 3.51 DDK `q117` driver that finds and sets up the card itself.
+The tape driver that ships with Windows NT 3.51 (q117) doesn't work with the Colorado FC-20, a jumperless tape-on-floppy-controller card, and it also rejected QIC-3020 tapes written by Colorado's own utilities. This repo has the two modified source files that fix both problems, plus the compiled driver.
 
-**Status: work in progress.** Earlier builds logged intermittent CRC errors when the driver started. This version is still being tested on real hardware, so treat it as experimental.
+Tested on: Windows NT 3.51, Colorado FC-20 (82078 floppy controller chip), a Colorado QIC-3020 drive (firmware 79) at 1 Mbps. Other drives and cards are untested, so your results may vary.
 
-## What's in this repo
+What's in this repo
+File	What it is
+0X15A08.C	Finds and sets up the FC-20 (kdi_GetConfigurationInformation)
+INIT.C	Tape format check that accepts the flexible-length QIC-3020 format
+q117.sys	The compiled driver
+fc20-driver-changes-v2.png	Plain-language summary of the changes
+Problem 1: NT never finds the card
 
-| File | What it is |
-|------|------------|
-| `0X15A08.C` | The modified source file (`kdi_GetConfigurationInformation`) |
-| `q117.sys` | The compiled driver (add your build here) |
-| `fc20-driver-changes.png` | Plain-language summary of the changes |
+The FC-20 is jumperless and never announces itself, so NT can't enumerate it. 0X15A08.C replaces the hardware search with a fixed setup:
 
-## Card settings
+The driver wakes the card's ASIC with the special sequence of port reads, then writes a config byte that sets the base address, IRQ and DMA.
+The wake and program sequence runs on every start, so a restarted driver never inherits a stale card setup.
+The driver gets the IRQ vector and ISA DMA adapter from the HAL itself.
+Card settings
+Setting	Value
+I/O address	0x180 (8 ports)
+IRQ	7
+DMA channel	3
+Data rate	1 Mbps (QIC-3020)
 
-The driver uses fixed settings. Set up anything else in your machine to avoid them.
+IRQ 6 and DMA 2 belong to the motherboard floppy controller, so they're deliberately avoided. Make sure nothing else in the machine uses IRQ 7 (for example a parallel port) or DMA 3 (for example a sound card).
 
-| Setting | Value |
-|---------|-------|
-| I/O address | `0x180` (8 ports) |
-| IRQ | `7` |
-| DMA channel | `3` |
+To change them, edit fc20_port, fc20_irq and fc20_dma near the top of the FC-20 block in 0X15A08.C. The FC-20 supports IRQ 3-7 or 9 and DMA 1-3.
 
-IRQ 6 and DMA 2 are the motherboard floppy controller's resources, so they're deliberately avoided. Make sure IRQ 7 isn't used by a parallel port and DMA 3 isn't used by a sound card.
+Problem 2: NT rejects the tape
 
-To change them, edit `fc20_port`, `fc20_irq` and `fc20_dma` near the top of the FC-20 block in `0X15A08.C`. The FC-20 supports IRQ 3-7 or 9 and DMA 1-3.
+After the card worked, formatting or erasing a tape failed with "Unmapped error value returned from device \Device\Tape0" (a status of c0000014, unrecognized media). A debug build and a serial kernel debugger showed why: the drive and the card were fine, and the driver was failing with ERR_UNKNOWN_FORMAT_CODE.
 
-## What changed
+The tape header check only accepted two format codes, but the drive reported a flexible-length QIC-3020 tape (QICFLX_FORMAT). The fix is to accept that code too:
 
-- The system hardware search (`IoQueryDeviceDescription`) is replaced with a hardcoded FC-20 setup.
-- The driver wakes the card's ASIC with the special sequence of port reads, then writes a config byte that sets the base address, IRQ and DMA.
-- The wake and program sequence runs on every start, so a restarted driver never inherits a stale card setup.
-- The IRQ vector and ISA DMA adapter are requested from the HAL by the driver itself.
+c
+if ((hdr->FormatCode != QIC_FORMAT) &&
+    (hdr->FormatCode != QICEST_FORMAT) &&
+    (hdr->FormatCode != QICFLX_FORMAT)) {
+    return ERROR_ENCODE(ERR_UNKNOWN_FORMAT_CODE, FCT_ID, 1);
+}
+Building it
+Install the Windows NT 3.51 DDK and open its build environment.
+Replace 0X15A08.C and INIT.C in the q117 source tree (SRC\STORAGE\TAPE\QIC117\) with the files from this repo.
+Rebuild with the DDK build tool. I used Visual C++ 2.0.
+Installing it
+Back up your existing q117.sys.
+Copy the new q117.sys to <windir>\system32\drivers (for example C:\WINNT35\system32\drivers).
+Make sure the FC-20 is installed at the settings above, then restart and start the tape driver.
+Debugging tips
 
-## Building it
+If something goes wrong, a checked (debug) build of the driver prints detailed messages through the kernel debugger:
 
-1. Install the Windows NT 3.51 DDK and open its build environment.
-2. Replace `0X15A08.C` in the `q117` source tree (`SRC\STORAGE\TAPE\QIC117\`) with the file from this repo.
-3. Rebuild the driver with the DDK `build` tool. I used Visual C++ 2.0.
+Build the driver in the DDK's checked build environment.
+Set kdi_debug_level to a mask of the QIC117* debug flags (for example 0x3E3F for most of them). It defaults to 0, which prints nothing.
+Add /DEBUG /DEBUGPORT=COM1 /BAUDRATE=19200 to a boot entry in boot.ini and connect a null-modem cable to a second PC running the kernel debugger.
 
-## Installing it
+The log shows the detected drive type, tape type and data rate, and the exact driver error behind any failure.
 
-1. Back up your existing `q117.sys`.
-2. Copy the new `q117.sys` to `<windir>\system32\drivers` (for example `C:\WINNT35\system32\drivers`).
-3. Make sure the FC-20 is installed at the settings above, then restart and start the tape driver.
+Credits and license
 
-## Credits and license
-
-The original driver source is copyright 1993-94 Colorado Memory Systems, Inc., distributed with the Microsoft Windows NT 3.51 DDK. This repo contains one modified file for hobbyist and preservation purposes. I don't claim ownership of the original code, and I haven't checked what redistribution terms apply to it.
+The original driver source is copyright 1993-94 Colorado Memory Systems, Inc., distributed with the Microsoft Windows NT 3.51 DDK. This repo contains modified files for hobbyist and preservation purposes. I don't claim ownership of the original code, and I haven't checked what redistribution terms apply to it.

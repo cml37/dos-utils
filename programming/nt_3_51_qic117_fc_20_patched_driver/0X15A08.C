@@ -192,8 +192,8 @@ NTSTATUS kdi_GetConfigurationInformation
                WRITE_PORT_UCHAR(base, cardConfig);
                KeStallExecutionProcessor(10);
 
-               /* Enable FC-20 FDC & DMA mode */
-               WRITE_PORT_UCHAR(base + 7, 0x00); /* ccr */
+               /* Enable FC-20 FDC & DMA mode, 1 Mbps data rate (CCR bits 1:0 = 11) */
+               WRITE_PORT_UCHAR(base + 7, 0x03); /* ccr: 1 Mbps */
                WRITE_PORT_UCHAR(base + 6, 0x00); /* dor2 */
                WRITE_PORT_UCHAR(base + 2, 0x08); /* dor: FDC_DMA_MODE */
                WRITE_PORT_UCHAR(base + 2, 0x08);
