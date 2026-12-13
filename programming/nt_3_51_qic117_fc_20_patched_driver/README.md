@@ -2,7 +2,7 @@
 
 ![Summary of the changes](fc20-driver-changes-v2.png)
 
-The tape driver that ships with Windows NT 3.51 (`q117`) doesn't work with the Colorado FC-20, a jumperless tape-on-floppy-controller card, and it also rejected QIC-3020 tapes written by Colorado's own utilities. This repo has the two modified source files that fix both problems, plus the compiled driver.
+The tape driver that ships with Windows NT 3.51 (`q117`) doesn't work with the Colorado FC-20, a jumperless tape-on-floppy-controller card, and its tape header check didn't accept the flexible-length QIC-3020 format. This repo has the two modified source files that fix both problems, plus the compiled driver.
 
 **Tested on:** Windows NT 3.51, Colorado FC-20 (82078 floppy controller chip), a Colorado QIC-3020 drive (firmware 79) at 1 Mbps. Other drives and cards are untested, so your results may vary.
 
