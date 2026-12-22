@@ -1434,11 +1434,34 @@ Return Value:
         // Update segments per track in q117i for flexible-format (QIC-3010/3020) tapes
         //
         if (header->FormatCode == QICFLX_FORMAT) {
+            CheckedDump(QIC117SHOWTD, (
+                "QICFLX: hdr->LastSeg=0x%x (%lu), TrackSeg=0x%x (%u), numTracks=%u, cfgLastSeg=0x%x (%lu)\n",
+                header->LastSegment,
+                (ULONG)header->LastSegment,
+                header->VendorUnique.correct_name.TrackSeg,
+                header->VendorUnique.correct_name.TrackSeg,
+                numTracks,
+                Context->CurrentTape.LastSegment,
+                (ULONG)Context->CurrentTape.LastSegment
+            ));
+
+            if (header->LastSegment > 0) {
+                Context->CurrentTape.LastSegment = (SEGMENT)header->LastSegment;
+            }
+
             segsPerTrack = header->VendorUnique.correct_name.TrackSeg;
 
             if (segsPerTrack == 0 && numTracks > 0) {
                 segsPerTrack = ((ULONG)header->LastSegment + 1) / numTracks;
             }
+
+            CheckedDump(QIC117SHOWTD, (
+                "QICFLX: final LastSeg=0x%x (%lu), segsPerTrack=0x%lx (%lu)\n",
+                Context->CurrentTape.LastSegment,
+                (ULONG)Context->CurrentTape.LastSegment,
+                segsPerTrack,
+                segsPerTrack
+            ));
 
             if (segsPerTrack > 0) {
                 setParmsReq.x.ioTapeLength.segments_per_track = segsPerTrack;
